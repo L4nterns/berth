@@ -1,0 +1,38 @@
+# Optional overrides in /etc/berth/hub.env (chmod 600, owned by root or berth):
+#   # Comma-separated proxy IPs/CIDRs trusted for X-Forwarded-For / X-Real-IP (loopback is always trusted):
+#   # BERTH_TRUSTED_PROXIES=10.0.0.0/24
+#   # Hub compressed blob cache cap in MiB for `berth push` / `berth deploy --local` (default 4096; 0 disables):
+#   # BERTH_IMAGE_CACHE_MB=4096
+
+[Unit]
+Description=Berth Hub — Web Console, Remote HTTP MCP (/mcp), Public Gateway & Node Orchestrator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=berth
+Group=berth
+StateDirectory=berth-hub
+StateDirectoryMode=0700
+Environment=BERTH_DATA_DIR=/var/lib/berth-hub
+Environment=BERTH_LISTEN=127.0.0.1:8081
+Environment=BERTH_GATEWAY_LISTEN=127.0.0.1:8082
+Environment=BERTH_PUBLIC_SCHEME=https
+EnvironmentFile=-/etc/berth/hub.env
+ExecStart=/opt/berth/bin/berth-hub serve
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/berth-hub
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

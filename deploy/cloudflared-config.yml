@@ -1,0 +1,19 @@
+# Example Cloudflare Tunnel config for Berth Hub (no public IP required for HTTP/WebSocket apps).
+# Note: Cloudflare Tunnel proxies HTTP/WebSocket wildcard domains (`*.apps.example.com`).
+# Local image pushes (`berth push` / `berth deploy --local`) use 16 MiB chunks, working
+# transparently under Cloudflare's 100 MB per-request cap and 100s timeout.
+# Raw TCP/UDP port-pool routes require a direct public IP on the berth-hub host.
+# Docs: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+tunnel: <YOUR-TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<YOUR-TUNNEL-UUID>.json
+
+ingress:
+  # Control plane (Web Console, REST/SSE API, `/mcp`, and berth-node WSS tunnel)
+  - hostname: console.example.com
+    service: http://127.0.0.1:8081
+
+  # Data plane wildcard for HTTP domain-mode app routes (`<app>.apps.example.com` -> `--gateway-listen`)
+  - hostname: "*.apps.example.com"
+    service: http://127.0.0.1:8082
+
+  - service: http_status:404

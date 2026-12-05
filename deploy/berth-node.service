@@ -1,0 +1,49 @@
+# Configure /etc/berth/node.env (chmod 600, owned by root or berth) before starting:
+#   # Tip: if berth-node runs on the same host as berth-hub, prefer http://127.0.0.1:8081
+#   # to avoid public-IP hairpinning and cloud egress charges on local image transfers.
+#   BERTH_HUB_URL=https://console.example.com
+#   BERTH_JOIN_TOKEN=bn_...
+#   # Alternative: store the token in a chmod 600 file and set BERTH_JOIN_TOKEN_FILE=/etc/berth/join.token
+#   # Optional pure-OCI pull controls:
+#   # Default allows curated trusted public registries (docker.io,ghcr.io,quay.io,gcr.io,mcr.microsoft.com,public.ecr.aws).
+#   # Set empty ('') or 'none' for local `berth://` push-only mode (disables all remote pulls).
+#   # Adding custom registries or '*' explicitly opts out of Berth's default curated host-SSRF guarantee.
+#   # BERTH_ALLOWED_IMAGES=docker.io,ghcr.io,quay.io,gcr.io,mcr.microsoft.com,public.ecr.aws
+#   # BERTH_MAX_IMAGE_SIZE_MB=2048          # max uncompressed image size in MiB (0 = unlimited)
+#   # Local operator GUI & maintenance controls (strictly loopback-only; non-loopback binds are refused):
+#   # BERTH_NODE_UI_LISTEN=127.0.0.1:8083   # set 'off' to disable; access remotely via: ssh -L 8083:127.0.0.1:8083 user@node
+#   # BERTH_NODE_DRAIN=false                # set 'true' to boot in paused/drain mode
+#
+# Direct host inspection (works even when berth-hub or this service is stopped):
+#   /opt/berth/bin/berth-node status
+#
+# Multi-tenant egress hardening: if any Agent Key grants `allow_egress`, load the host firewall:
+#   sudo nft -f /etc/berth/egress-firewall.nft
+
+[Unit]
+Description=Berth Node — gVisor (runsc) Sandboxed OCI Container Compute Node
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=berth
+Group=berth
+SupplementaryGroups=docker
+EnvironmentFile=/etc/berth/node.env
+ExecStart=/opt/berth/bin/berth-node
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

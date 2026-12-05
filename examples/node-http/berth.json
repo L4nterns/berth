@@ -1,0 +1,17 @@
+{
+  "port": 8080,
+  "health_mode": "http",
+  "health_path": "/health",
+  "health_timeout": 30,
+  "memory_mb": 128,
+  "cpus": 0.5,
+  "readonly_rootfs": true,
+  "egress_disabled": true,
+  "persistent_data": false,
+  "routes": [
+    {
+      "protocol": "http",
+      "container_port": 8080
+    }
+  ]
+}

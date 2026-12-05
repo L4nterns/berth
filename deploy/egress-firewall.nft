@@ -1,0 +1,97 @@
+#!/usr/sbin/nft -f
+# Hardened egress & host-isolation firewall for Berth multi-tenant compute nodes.
+#
+# Blocks tenant containers on Docker bridge interfaces (`br-*` / `docker0`) from:
+#   1. Reaching RFC1918 private LANs, CGNAT/Tailscale (`100.64.0.0/10`), loopback,
+#      link-local / cloud instance metadata (`169.254.169.254`), multicast/reserved,
+#      6to4/Teredo/documentation, and IPv6 ULA / link-local / site-local / NAT64 /
+#      IPv4-mapped / IPv4-translated / IPv4-compatible ranges.
+#   2. Initiating unsolicited connections to services bound on the compute host itself.
+#
+# Uses separate `iifname` jump rules (rather than wildcard elements inside anonymous sets)
+# for full compatibility across all nftables versions (Debian 11+, Ubuntu 22.04+, etc.).
+#
+# Established return traffic (such as container replies to `berth-node` healthchecks
+# and reverse-tunnel streams) and normal public Internet egress (for apps whose key
+# grants `allow_egress`) continue to work normally.
+#
+# Idempotent reload — safe to run repeatedly:
+#   sudo nft -f /etc/berth/egress-firewall.nft
+
+table inet berth_egress
+flush table inet berth_egress
+
+table inet berth_egress {
+    set blocked_v4 {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = {
+            0.0.0.0/8,
+            10.0.0.0/8,
+            100.64.0.0/10,
+            127.0.0.0/8,
+            169.254.0.0/16,
+            172.16.0.0/12,
+            192.0.0.0/24,
+            192.0.2.0/24,
+            192.88.99.0/24,
+            192.168.0.0/16,
+            198.18.0.0/15,
+            198.51.100.0/24,
+            203.0.113.0/24,
+            224.0.0.0/4,
+            240.0.0.0/4
+        }
+    }
+
+    set blocked_v6 {
+        type ipv6_addr
+        flags interval
+        auto-merge
+        elements = {
+            ::/96,
+            ::ffff:0:0/96,
+            ::ffff:0:0:0/96,
+            64:ff9b::/96,
+            64:ff9b:1::/48,
+            100::/64,
+            2001::/32,
+            2001:db8::/32,
+            2002::/16,
+            fc00::/7,
+            fe80::/10,
+            fec0::/10,
+            ff00::/8
+        }
+    }
+
+    chain container_input {
+        # Allow return packets for connections initiated by the host (berth-node tunnel & healthchecks)
+        # and IPv6 Neighbor Discovery on dual-stack Docker bridges.
+        ct state established,related accept
+        icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
+        # Prevent containers from probing services listening on the host (SSH, berth-hub, etc.).
+        drop
+    }
+
+    chain container_forward {
+        ct state established,related accept
+        ip daddr @blocked_v4 drop
+        ip6 daddr @blocked_v6 drop
+    }
+
+    chain input {
+        type filter hook input priority -5; policy accept;
+
+        iifname "br-*" jump container_input
+        iifname "docker0" jump container_input
+    }
+
+    chain forward {
+        type filter hook forward priority -5; policy accept;
+
+        iifname "br-*" jump container_forward
+        iifname "docker0" jump container_forward
+    }
+}
