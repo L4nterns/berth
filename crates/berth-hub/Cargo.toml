@@ -1,0 +1,42 @@
+[package]
+name = "berth-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "berth-hub"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm.workspace = true
+anyhow.workspace = true
+argon2.workspace = true
+axum.workspace = true
+base64.workspace = true
+berth-common = { path = "../berth-common" }
+bytes.workspace = true
+chrono.workspace = true
+clap.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+mime_guess.workspace = true
+rand.workspace = true
+rusqlite.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower.workspace = true

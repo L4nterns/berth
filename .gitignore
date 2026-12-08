@@ -1,0 +1,13 @@
+/target*
+/.zcode/
+*.db
+*.db-shm
+*.db-wal
+*.key
+.env
+.env.*
+!.env.example
+data/
+dev-data/
+.DS_Store
+Thumbs.db

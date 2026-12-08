@@ -1,0 +1,53 @@
+# Configure /etc/berth/node.env (chmod 600, owned by root or berth) before starting:
+#   # Tip: if berth-node runs on the same host as berth-hub, prefer http://127.0.0.1:8081
+#   # to avoid public-IP hairpinning and cloud egress charges on local image transfers.
+#   BERTH_HUB_URL=https://console.example.com
+#   # Persistent node credential issued by `berth-node enroll` (consumes the one-time join token):
+#   BERTH_NODE_TOKEN=bns_...
+#   # Alternative: store the credential in a chmod 600 file and set BERTH_NODE_TOKEN_FILE=/etc/berth/node.token
+#   # Every container runs on an isolated `internal: true` Docker bridge (zero host firewall rules).
+#   # Outbound HTTP/HTTPS (ports 80/443, public IPs only) uses berth-node's built-in SSRF-filtering proxy.
+#   # Runtime: prefers gVisor (`runsc`) automatically when installed; set true to run on standard Docker `runc`:
+#   # BERTH_ALLOW_RUNC=true
+#   # Optional remote OCI image pull controls:
+#   # Default allows curated trusted public registries (docker.io,ghcr.io,quay.io,gcr.io,mcr.microsoft.com,public.ecr.aws).
+#   # Set empty ('') or 'none' for local `berth://` push-only mode (disables all remote pulls).
+#   # Adding custom registries or '*' explicitly opts out of Berth's default curated host-SSRF guarantee.
+#   # BERTH_ALLOWED_IMAGES=docker.io,ghcr.io,quay.io,gcr.io,mcr.microsoft.com,public.ecr.aws
+#   # BERTH_MAX_IMAGE_SIZE_MB=2048          # max uncompressed image size in MiB (0 = unlimited)
+#   # BERTH_NODE_DRAIN=false                # set 'true' to force-boot in paused/drain mode (overrides Hub resume)
+#
+# berth-node opens zero permanent listening ports (outbound WebSocket tunnel to berth-hub; per-app bridge egress
+# proxy and ephemeral loopback OCI pull proxy bind on demand only).
+# Pause/Resume deploys and orphan /data volume cleanup are managed directly from the Hub Web Console,
+# or locally on the host (works even when berth-hub or this service is stopped):
+#   /opt/berth/bin/berth-node status
+#   /opt/berth/bin/berth-node prune-volumes --all
+
+[Unit]
+Description=Berth Node — Isolated Container Compute Node (gVisor / Docker)
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=berth
+Group=berth
+SupplementaryGroups=docker
+EnvironmentFile=/etc/berth/node.env
+ExecStart=/opt/berth/bin/berth-node
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

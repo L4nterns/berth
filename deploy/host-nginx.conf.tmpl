@@ -1,0 +1,72 @@
+# Berth Host Nginx Reverse Proxy Template
+# Berth leaves TLS termination to your edge proxy (Nginx / Caddy / Cloudflare Tunnel).
+# Replace `console.example.com`, `apps.example.com`, and SSL certificate paths.
+# Keeping tenant apps under a dedicated subdomain (`*.apps.example.com`, separate from
+# `console.example.com`) avoids sharing root-domain cookie scope with untrusted apps.
+
+map $http_upgrade $berth_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# 1. Control plane (Web Console + REST/SSE API + berth-node WSS hub)
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name console.example.com;
+
+    # ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+
+    # Accommodates 16 MiB chunked local image uploads (`berth push` / `berth deploy --local`) with headroom.
+    client_max_body_size 32m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $berth_connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+
+# 2. Data plane — HTTP/WebSocket app domains matching your App Domain Template in Network.
+#    Point app domains at berth-hub `--gateway-listen` (default 127.0.0.1:8082).
+#    Examples:
+#      {app}.apps.example.com  -> "~^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.apps\.example\.com$"
+#      app-{app}.example.com   -> "~^app-[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?\.example\.com$"
+#      {app}-app.example.com   -> "~^[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?-app\.example\.com$"
+#    (The Hub Web Console "Network" tab generates the exact regex for your template.)
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name "~^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.apps\.example\.com$";
+
+    # ssl_certificate     /etc/letsencrypt/live/apps.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/apps.example.com/privkey.pem;
+
+    client_max_body_size 32m;
+
+    location / {
+        # Keep server_name aligned with your Domain template in the Berth Web Console,
+        # and ensure proxy_read_timeout >= BERTH_GATEWAY_TIMEOUT_SECS (default 120s).
+        proxy_pass http://127.0.0.1:8082;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $berth_connection_upgrade;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+}

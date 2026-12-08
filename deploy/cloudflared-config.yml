@@ -1,0 +1,22 @@
+# Example Cloudflare Tunnel config for Berth Hub (no public IP required).
+# Cloudflare Tunnel proxies the control plane and HTTP/WebSocket wildcard app domains
+# matching your App Domain Template in the Web Console's Network tab (e.g. `{app}.apps.example.com` -> `*.apps.example.com`,
+# or single-level templates like `app-{app}.example.com` / `{app}-app.example.com` -> `*.example.com`).
+# Local image pushes (`berth push` / `berth deploy --local`) use 16 MiB chunks, fitting
+# within Cloudflare's 100 MB per-request cap and 100s timeout.
+# Docs: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+
+tunnel: <YOUR-TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<YOUR-TUNNEL-UUID>.json
+
+ingress:
+  # Control plane (Web Console, REST/SSE API, and berth-node WSS tunnel)
+  - hostname: console.example.com
+    service: http://127.0.0.1:8081
+
+  # Data plane wildcard for HTTP/WebSocket app routes -> `--gateway-listen` (127.0.0.1:8082)
+  # Match the parent domain of your Domain template (e.g. `*.apps.example.com` or `*.example.com`).
+  - hostname: "*.apps.example.com"
+    service: http://127.0.0.1:8082
+
+  - service: http_status:404

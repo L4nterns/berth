@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --locked --workspace
+      - name: Check embedded Web Console JS syntax
+        run: for f in web/*.js; do node --check "$f"; done
+      - name: Check version consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '
+            { sub(/\r$/, "") }
+            /^\[workspace\.package\]/ { in_ws = 1; next }
+            /^\[/ { in_ws = 0 }
+            in_ws && /^version[[:space:]]*=/ {
+              gsub(/^[^"]*"|".*$/, "")
+              print
+              exit
+            }
+          ' Cargo.toml)"
+          if [ -z "$VERSION" ]; then
+            echo "ERROR: Cannot read [workspace.package].version from Cargo.toml." >&2
+            exit 1
+          fi
+
+          check_contains() {
+            file="$1"
+            needle="$2"
+            if ! grep -Fq -- "$needle" "$file"; then
+              echo "ERROR: $file does not contain '$needle'." >&2
+              exit 1
+            fi
+          }
+
+          check_contains web/core.js "hubVersion: '$VERSION'"
+          check_contains web/index.html "Berth v$VERSION"
+          check_contains web/app.css "Berth v$VERSION"
+          check_contains README.md "Berth v$VERSION"
+          check_contains SECURITY.md "Berth v$VERSION"
+          check_contains skills/berth-deploy/SKILL.md "Berth v$VERSION"
+          check_contains skills/berth-deploy/references/lifecycle.md "v$VERSION"
+
+          for file in README.md SECURITY.md web/index.html web/app.css web/core.js skills/berth-deploy/SKILL.md skills/berth-deploy/references/lifecycle.md skills/berth-deploy/references/runtime-and-api.md; do
+            stale="$(grep -Eo 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?' "$file" | sed 's/^v//' | grep -vx -- "$VERSION" || true)"
+            if [ -n "$stale" ]; then
+              echo "ERROR: $file references versions other than $VERSION:" >&2
+              printf '%s\n' "$stale" | sort -u >&2
+              exit 1
+            fi
+          done
+          echo "Version consistency verified for $VERSION."
+      - name: Check installer script syntax, lint, and line endings
+        run: |
+          sh -n install.sh
+          shellcheck -S warning install.sh
+          ! grep -q $'\r' install.sh
+      - name: Release build check
+        run: cargo build --locked --release --bins
+
+  check-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check Windows Hub & CLI
+        run: cargo check --locked -p berth-hub -p berth-cli
+      - name: Test Windows Hub & CLI
+        run: cargo test --locked -p berth-hub -p berth-cli
